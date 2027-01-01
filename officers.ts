@@ -88,7 +88,7 @@ export type OfficerOptions = {
   numbers?: Partial<OfficerNumbers>;
   /** The yields of a city that a governor raises: none, if not given. */
   governs?: readonly (typeof Yield)[];
-  /** Which units may be given a commander to lead by a computer player: those that can attack, if not given. */
+  /** Which units are worth a commander, to a computer player and in what a person is shown: those that can attack, if not given. */
   leads?: (unit: Unit) => boolean;
   /** Whether a city is its player's capital. Without it, nobody has one. */
   isCapital?: (city: City) => boolean;
