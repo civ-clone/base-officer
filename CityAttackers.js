@@ -12,24 +12,26 @@ const Low_1 = require("@civ-clone/core-rule/Priorities/Low");
  */
 class CityAttackers {
     constructor(cities) {
-        this._by = new Map();
+        // The battles going on, the latest last: one may be fought inside another's rules.
+        this._battles = [];
         this._cities = cities;
     }
     of(city) {
-        var _a;
-        return (_a = this._by.get(city)) !== null && _a !== void 0 ? _a : null;
+        var _a, _b;
+        return ((_b = (_a = this._battles.find((battle) => battle.city === city)) === null || _a === void 0 ? void 0 : _a.by) !== null && _b !== void 0 ? _b : null);
     }
     /** The rules it needs: `began` and `ended` are their ids. */
     rules(began, ended) {
         return [
             new Defeated_1.default(began, new High_1.default(), new Effect_1.default((loser, winner, action) => {
-                const city = this._cities.getByTile(loser.tile());
-                this._by.clear();
-                if (city !== null && action.unit() !== loser) {
-                    this._by.set(city, winner.player());
-                }
+                this._battles.push({
+                    city: action.unit() === loser
+                        ? null
+                        : this._cities.getByTile(loser.tile()),
+                    by: winner.player(),
+                });
             })),
-            new Defeated_1.default(ended, new Low_1.default(), new Effect_1.default(() => this._by.clear())),
+            new Defeated_1.default(ended, new Low_1.default(), new Effect_1.default(() => void this._battles.pop())),
         ];
     }
 }

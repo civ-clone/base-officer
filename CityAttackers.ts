@@ -16,14 +16,17 @@ import UnitAction from '@civ-clone/core-unit/Action';
  */
 export class CityAttackers {
   private _cities: CityRegistry;
-  private _by = new Map<City, Player>();
+  // The battles going on, the latest last: one may be fought inside another's rules.
+  private _battles: { city: City | null; by: Player }[] = [];
 
   constructor(cities: CityRegistry) {
     this._cities = cities;
   }
 
   of(city: City): Player | null {
-    return this._by.get(city) ?? null;
+    return (
+      this._battles.find((battle): boolean => battle.city === city)?.by ?? null
+    );
   }
 
   /** The rules it needs: `began` and `ended` are their ids. */
@@ -33,16 +36,20 @@ export class CityAttackers {
         began,
         new High(),
         new Effect((loser: Unit, winner: Unit, action: UnitAction): void => {
-          const city = this._cities.getByTile(loser.tile());
-
-          this._by.clear();
-
-          if (city !== null && action.unit() !== loser) {
-            this._by.set(city, winner.player());
-          }
+          this._battles.push({
+            city:
+              action.unit() === loser
+                ? null
+                : this._cities.getByTile(loser.tile()),
+            by: winner.player(),
+          });
         })
       ),
-      new Defeated(ended, new Low(), new Effect((): void => this._by.clear())),
+      new Defeated(
+        ended,
+        new Low(),
+        new Effect((): void => void this._battles.pop())
+      ),
     ] as Rule[];
   }
 }

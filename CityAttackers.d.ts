@@ -9,7 +9,7 @@ import Rule from '@civ-clone/core-rule/Rule';
  */
 export declare class CityAttackers {
   private _cities;
-  private _by;
+  private _battles;
   constructor(cities: CityRegistry);
   of(city: City): Player | null;
   /** The rules it needs: `began` and `ended` are their ids. */
