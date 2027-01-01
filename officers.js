@@ -196,11 +196,11 @@ class Officers {
     }
     /** Their lord is beaten: they serve nobody, and are held by whoever beat them, if anyone did. */
     loseLord(officer, by) {
-        var _a;
+        const before = officer.captor();
         this._put(officer, null);
-        this._side(officer, null, (_a = officer.captor()) !== null && _a !== void 0 ? _a : by);
+        this._side(officer, null, before !== null && before !== void 0 ? before : by);
         officer.settle(0);
-        this._tell('lordless', officer, officer.captor());
+        this._tell('lordless', officer, officer.captor(), before);
     }
     capture(officer, by) {
         this._side(officer, officer.player(), by);
@@ -532,8 +532,8 @@ class Officers {
             this._put(officer, post);
         }
     }
-    _tell(what, officer, other) {
-        this._game.engine.emit(`officer:${what}`, officer, other !== null && other !== void 0 ? other : null);
+    _tell(what, officer, other = null, ...more) {
+        this._game.engine.emit(`officer:${what}`, officer, other, ...more);
     }
 }
 exports.Officers = Officers;

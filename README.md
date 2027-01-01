@@ -84,7 +84,7 @@ commander to hand goes too (`setOut`), or one is called back from another garris
 - **Who leads a unit** is `leaderOf(unit)`, and `commandOver(unit)` what it has from them.
 
 The engine emits `officer:posted`, `relieved`, `captured`, `escaped`, `killed`, `released`, `turned` and `lordless`, each
-with the officer and who else it concerns. `officer:army` is a unit that has gained a commander or lost one, and
+with the officer and who else it concerns. `lordless` has who holds them now, and then who did before. `officer:army` is a unit that has gained a commander or lost one, and
 `officer:city` a city whose governor has changed, each sent alone. Either may come twice for one change, so go by how things
 stand then. Neither is sent as a commander moves, though those beside them are led from wherever they are.
 `officers` is the game's extension that holds them; `officer()` gives the id to look a name up by.

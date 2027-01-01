@@ -269,6 +269,31 @@ describe('officers', (): void => {
       expect(officers.persuade(zhang, cao)).to.be.a('boolean');
     });
 
+    it('should say who holds a beaten lord’s people, and who held them before', async (): Promise<void> => {
+      const { game, officers, cao, liu } = await setUp(),
+        yuan = new Player(game.rules),
+        told: [string, Player | null, Player | null][] = [],
+        held = officers.add(person('guan-yu'), liu);
+
+      game.players.register(yuan);
+      officers.add(person('zhang-fei'), liu);
+      officers.capture(held, yuan);
+      game.engine.on('officer:lordless', (officer, captor, before) =>
+        told.push([officer.officer(), captor, before])
+      );
+      game.rules.process(Defeated, liu, cao);
+      expect(
+        told.map(([who, captor, before]) => [
+          who,
+          captor === cao ? 'cao' : captor === yuan ? 'yuan' : null,
+          before === yuan ? 'yuan' : before,
+        ])
+      ).to.have.deep.members([
+        ['guan-yu', 'yuan', 'yuan'],
+        ['zhang-fei', 'cao', null],
+      ]);
+    });
+
     it('should leave them to whoever took his last city, when nobody is said to have beaten him', async (): Promise<void> => {
       const { game, officers, cao, liu, city } = await setUp(() => 0.99),
         zhang = officers.add(person('zhang-liao'), liu),
