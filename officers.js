@@ -12,12 +12,24 @@ exports.NUMBERS = {
     killed: 0.1,
     captured: 0.35,
     posted: 1,
+    content: 10,
     idle: -1,
     captive: -4,
     capitalFell: -10,
     deaf: 70,
     refused: 3,
-    turned: 60,
+    turned: 75,
+    released: 10,
+    hire: 50,
+    priceEach: 3,
+    priceEachUnit: 40,
+    priceEachCitizen: 40,
+    disloyalty: 0.6,
+    guileEach: 0.04,
+    captivity: 0.25,
+    unlikeliest: 0.02,
+    likeliest: 0.95,
+    garrisonAfter: 3,
 };
 const isUnit = (post) => post instanceof Unit_1.default;
 /**
@@ -25,7 +37,8 @@ const isUnit = (post) => post instanceof Unit_1.default;
  *  `officerRules`. It keeps nothing itself: what there is to save is in the game's `OfficerRegistry`.
  *
  * What happens is told on the game's engine, for a UI: `officer:posted`, `officer:captured`, `officer:escaped`,
- *  `officer:killed`, `officer:released` and `officer:turned`, each with the officer first.
+ *  `officer:killed`, `officer:relieved` (left with no post), `officer:released`, `officer:turned` and
+ *  `officer:lordless`, each with the officer first.
  */
 class Officers {
     constructor(game, options = {}) {
@@ -52,8 +65,8 @@ class Officers {
     }
     /**
      * Whether `officer` may be put in charge of `post`, or of nothing with `null`. They take a post only where they are,
-     *  so nobody crosses the country in a moment: one who has none can be sent to any of their lord's cities, or to a
-     *  unit in one, and one in the field can only be called back from a city.
+     *  so nobody crosses the country in a moment: one in the field can only be called back from a city, and one who has
+     *  none can be sent to any of their lord's cities, or to a unit in one, from the turn after they were left without.
      */
     canPost(officer, post) {
         const player = officer.player(), at = this.tileOf(officer);
@@ -67,7 +80,7 @@ class Officers {
             return false;
         }
         return at === null
-            ? this._ownCityAt(post.tile(), player)
+            ? this._isFree(officer) && this._ownCityAt(post.tile(), player)
             : post.tile() === at;
     }
     /** Puts `officer` in charge of `post`, in place of whoever was, who is left with none. Whether it was allowed. */
@@ -79,9 +92,28 @@ class Officers {
         if (post !== null && before === officer) {
             return true;
         }
-        before === null || before === void 0 ? void 0 : before.setPost(null);
-        officer.setPost(post);
-        this._tell('posted', officer);
+        // In the field the two change places: neither can leave it but by a city.
+        if (before !== null) {
+            const theirs = this._ownCityAt(post.tile(), before.player())
+                ? null
+                : officer.unit();
+            if (theirs === null) {
+                this._unpost(before);
+                this._tell('relieved', before);
+            }
+            else {
+                officer.setPost(null);
+                before.setPost(theirs);
+                this._tell('posted', before);
+            }
+        }
+        if (post === null) {
+            this._unpost(officer);
+        }
+        else {
+            officer.setPost(post);
+        }
+        this._tell(post === null ? 'relieved' : 'posted', officer);
         return true;
     }
     /** Who is in charge of `post`. */
@@ -134,12 +166,20 @@ class Officers {
             this.escape(officer);
         }
     }
+    /** Their lord is beaten: they serve nobody, and are held by whoever beat them, if anyone did. */
+    loseLord(officer, by) {
+        var _a;
+        officer.setPost(null);
+        officer.setSide(null, (_a = officer.captor()) !== null && _a !== void 0 ? _a : by);
+        officer.settle(0);
+        this._tell('lordless', officer, officer.captor());
+    }
     capture(officer, by) {
         officer.setSide(officer.player(), by);
         this._tell('captured', officer, by);
     }
     escape(officer) {
-        officer.setPost(null);
+        this._unpost(officer);
         this._tell('escaped', officer);
     }
     kill(officer, by = null) {
@@ -154,11 +194,27 @@ class Officers {
             return;
         }
         officer.setSide(officer.player());
+        officer.setLeftPost(this._game.turn.value());
+        officer.setLoyalty(officer.loyalty() + this.numbers.released);
         this._tell('released', officer, captor);
     }
-    /** What it costs `by` to ask `officer` to join them: nothing for a captive. */
+    /** What it costs `by` to ask `officer` to join them: nothing for a captive, and more for one who'd not come alone. */
     priceFor(officer, by) {
-        return officer.captor() === by ? 0 : 50 + officer.loyalty() * 3;
+        const { hire, priceEach, priceEachCitizen, priceEachUnit } = this.numbers;
+        if (officer.captor() === by) {
+            return 0;
+        }
+        const city = officer.city(), goes = city !== null && this._cityGoes(city, by);
+        return (hire +
+            officer.loyalty() * priceEach +
+            (this._armyOf(officer).length +
+                (goes
+                    ? this._game.units
+                        .getByTile(city.tile())
+                        .filter((unit) => unit.player() === city.player()).length
+                    : 0)) *
+                priceEachUnit +
+            (goes ? this._sizeOf(city) * priceEachCitizen : 0));
     }
     /**
      * Whether `by` may ask `officer` to join them this turn: a captive of theirs, someone who serves nobody, or a rival's
@@ -177,16 +233,18 @@ class Officers {
      *  the more guile the best of `by`'s officers has than they do.
      */
     chanceWith(officer, by) {
+        const { captivity, disloyalty, guileEach, likeliest, unlikeliest } = this.numbers;
         const guile = this.registry()
             .getByPlayer(by)
             .filter((own) => own.captor() === null)
             .reduce((most, own) => Math.max(most, own.guile()), 0);
         if (officer.player() === null) {
-            return 0.95;
+            return likeliest;
         }
-        return Math.min(0.95, Math.max(0.02, (1 - officer.loyalty() / 100) * 0.6 +
-            (guile - officer.guile()) * 0.04 +
-            (officer.captor() === by ? 0.15 : 0)));
+        return Math.min(likeliest, Math.max(unlikeliest, (1 - officer.loyalty() / 100) *
+            (disloyalty +
+                (guile - officer.guile()) * guileEach +
+                (officer.captor() === by ? captivity : 0))));
     }
     /**
      * Asks `officer` to join `by`, for its price, and answers whether they did: `null` if it couldn't be asked, or paid
@@ -225,15 +283,12 @@ class Officers {
         if (!this.registry().includes(officer) || from === to) {
             return;
         }
-        const unit = officer.unit(), city = officer.city();
+        const unit = officer.unit(), city = officer.city(), army = this._armyOf(officer);
         // Theirs first, and with no post, so nothing that follows takes them for someone who has lost it.
-        officer.setPost(null);
+        this._unpost(officer);
         officer.setSide(to);
-        officer.setLoyalty(this.numbers.turned);
-        if (from !== null && unit !== null && this._armyGoes(unit)) {
-            const army = this._game.units
-                .getByTile(unit.tile())
-                .filter((other) => other.player() === from);
+        officer.settle(this.numbers.turned);
+        if (unit !== null && army.length > 0) {
             army.forEach((other) => other.transfer(to));
             this._keepPost(officer, unit);
         }
@@ -252,18 +307,29 @@ class Officers {
                 : 'posted';
     }
     /**
-     * Sees to `player`'s officers: captives are asked to join, and those with no post are given the one they'd do best.
+     * Sees to `player`'s officers: captives are asked to join, and a rival's officer if there is gold to `spare`, and
+     *  those with no post are given the one they'd do best.
      *  Each goes to the largest city with no governor, or to the strongest army that is in a city and has nobody, by which
-     *  of their skills is the better; then to the other, if there's none of those.
+     *  of their skills is the better; then to the other, if there's none of those. A commander who has just lost a post
+     *  waits a while first, for an army to set out with (`setOut`).
      */
     manage(player) {
         const registry = this.registry();
         registry
             .getByCaptor(player)
             .forEach((captive) => this.persuade(captive, player));
+        this._court(player);
         const idle = registry
             .getByPlayer(player)
-            .filter((officer) => this.stateOf(officer) === 'idle')
+            .filter((officer) => {
+            const left = officer.leftPost();
+            return (this.stateOf(officer) === 'idle' &&
+                (left === null ||
+                    this._game.turn.value() - left >=
+                        (officer.command() >= officer.governance()
+                            ? this.numbers.garrisonAfter
+                            : 1)));
+        })
             .sort((a, b) => Math.max(b.command(), b.governance()) -
             Math.max(a.command(), a.governance()));
         if (idle.length === 0) {
@@ -276,7 +342,7 @@ class Officers {
             .getByPlayer(player)
             .flatMap((city) => this._game.units.getByTile(city.tile()))
             .filter((unit) => unit.player() === player &&
-            unit.attack().value() > 0 &&
+            this._canLead(unit) &&
             this.inCharge(unit) === null)
             .map((unit) => [
             unit,
@@ -294,6 +360,80 @@ class Officers {
             }
         });
     }
+    /**
+     * `unit` has left the city at `from`: for a computer player, if it is one that attacks and nobody leads those with it,
+     *  the best commander goes too. They come from the garrison it leaves, or from those with no post. With none of
+     *  those, the best in another garrison is called back, for the next army to set out.
+     */
+    setOut(unit, from) {
+        const player = unit.player();
+        if (unit.destroyed() ||
+            !this._ownCityAt(from, player) ||
+            !unit.tile().isLand() ||
+            this._game.cities.getByTile(unit.tile()) !== null ||
+            !this._canLead(unit) ||
+            unit.attack().value() <= unit.defence().value() ||
+            // One who stays in the city it has left is no leader of it.
+            this.registry()
+                .getByPlayer(player)
+                .some((officer) => {
+                var _a;
+                const tile = (_a = officer.unit()) === null || _a === void 0 ? void 0 : _a.tile();
+                return (tile !== undefined &&
+                    (tile === unit.tile() || tile.isNeighbourOf(unit.tile())) &&
+                    this._game.cities.getByTile(tile) === null);
+            })) {
+            return;
+        }
+        const commanders = this.registry()
+            .getByPlayer(player)
+            .filter((officer) => officer.captor() === null &&
+            officer.city() === null &&
+            officer.command() >= officer.governance())
+            .sort((a, b) => b.command() - a.command()), ready = commanders.find((officer) => {
+            const at = this.tileOf(officer);
+            return at === null ? this._isFree(officer) : at === from;
+        });
+        if (ready !== undefined) {
+            ready.setPost(unit);
+            this._tell('posted', ready);
+            return;
+        }
+        const elsewhere = commanders.find((officer) => this.canPost(officer, null));
+        if (elsewhere !== undefined) {
+            this.post(elsewhere, null);
+        }
+    }
+    // Asks the rival's officer likeliest to come, if there is one worth the gold.
+    _court(player) {
+        var _a, _b, _c;
+        const spare = (_c = (_b = (_a = this.options).spare) === null || _b === void 0 ? void 0 : _b.call(_a, player)) !== null && _c !== void 0 ? _c : 0;
+        if (spare <= 0) {
+            return;
+        }
+        const [best] = this.registry()
+            .entries()
+            .filter((officer) => officer.captor() === null &&
+            this.canPersuade(officer, player) &&
+            this.priceFor(officer, player) <= spare)
+            .map((officer) => [
+            officer,
+            this.chanceWith(officer, player),
+        ])
+            .filter(([, chance]) => chance >= 0.25)
+            .sort(([, a], [, b]) => b - a);
+        if (best !== undefined) {
+            this.persuade(best[0], player);
+        }
+    }
+    // Whether one with no post has had the time to be anywhere.
+    _isFree(officer) {
+        return officer.leftPost() !== this._game.turn.value();
+    }
+    _unpost(officer) {
+        officer.setPost(null);
+        officer.setLeftPost(this._game.turn.value());
+    }
     // A game need not have cities grow.
     _sizeOf(city) {
         var _a, _b;
@@ -306,10 +446,21 @@ class Officers {
         const city = this._game.cities.getByTile(tile);
         return city !== null && !city.destroyed() && city.player() === player;
     }
-    _armyGoes(unit) {
-        return (!unit.destroyed() &&
-            unit.tile().isLand() &&
-            this._game.cities.getByTile(unit.tile()) === null);
+    // Everyone who'd change sides with the commander of an army: nobody, from a city or at sea.
+    _armyOf(officer) {
+        const unit = officer.unit();
+        return unit === null ||
+            unit.destroyed() ||
+            !unit.tile().isLand() ||
+            this._game.cities.getByTile(unit.tile()) !== null
+            ? []
+            : this._game.units
+                .getByTile(unit.tile())
+                .filter((other) => other.player() === unit.player());
+    }
+    _canLead(unit) {
+        var _a, _b, _c;
+        return (_c = (_b = (_a = this.options).leads) === null || _b === void 0 ? void 0 : _b.call(_a, unit)) !== null && _c !== void 0 ? _c : unit.attack().value() > 0;
     }
     _cityGoes(city, to) {
         var _a, _b;

@@ -2,6 +2,7 @@ import { Attack, Defence } from '@civ-clone/core-unit/Yields';
 import CityCaptured from '@civ-clone/core-city/Rules/Captured';
 import CityDestroyed from '@civ-clone/core-city/Rules/Destroyed';
 import CityTransferred from '@civ-clone/core-city/Rules/Transferred';
+import Action from '@civ-clone/core-unit/Action';
 import City from '@civ-clone/core-city/City';
 import Criterion from '@civ-clone/core-rule/Criterion';
 import Defeated from '@civ-clone/core-player/Rules/Defeated';
@@ -10,6 +11,7 @@ import Game from '@civ-clone/core-game/Game';
 import High from '@civ-clone/core-rule/Priorities/High';
 import Low from '@civ-clone/core-rule/Priorities/Low';
 import { LoyaltyChange } from './Rules';
+import Moved from '@civ-clone/core-unit/Rules/Moved';
 import Officer from './Officer';
 import Officers from './officers';
 import Player from '@civ-clone/core-player/Player';
@@ -39,6 +41,7 @@ export const officerRuleIds = (id: string) => ({
   command: `${id}:unit/strength/officer`,
   governor: `${id}:city/yield-modifier/governor`,
   idle: `${id}:officer/loyalty/idle`,
+  leads: `${id}:unit/moved/officer`,
   lordLost: `${id}:player/defeated/officers`,
   posted: `${id}:officer/loyalty/posted`,
   turn: `${id}:player/turn-start/officers`,
@@ -56,13 +59,20 @@ export const officerRules = (
   const ids = officerRuleIds(id),
     { governs = [], isCapital, automatic } = officers.options,
     { numbers } = officers,
+    // Who took each player's last city. Only asked as that city falls, so it needs no saving.
+    lastTakenBy = new WeakMap<Player, Player>(),
     loyalty = (state: 'captive' | 'idle' | 'posted'): Rule =>
       new LoyaltyChange(
         ids[state],
         new Criterion(
           (officer: Officer): boolean => officers.stateOf(officer) === state
         ),
-        new Effect((): number => numbers[state])
+        new Effect((officer: Officer): number =>
+          state === 'posted' &&
+          officer.loyalty() >= officer.settled() + numbers.content
+            ? 0
+            : numbers[state]
+        )
       );
 
   return [
@@ -110,7 +120,7 @@ export const officerRules = (
                 .filter(([, total]): boolean => total > 0)
                 .map(
                   ([YieldType, total]): Yield =>
-                    new YieldType(total * share, GOVERNOR)
+                    new YieldType(Math.round(total * share), GOVERNOR)
                 );
             })
           ),
@@ -139,6 +149,16 @@ export const officerRules = (
         }
       })
     ),
+    new Moved(
+      ids.leads,
+      new Criterion(
+        (unit: Unit, action: Action): boolean =>
+          action.from() !== unit.tile() && automatic?.(unit.player()) === true
+      ),
+      new Effect((unit: Unit, action: Action): void =>
+        officers.setOut(unit, action.from())
+      )
+    ),
     // Before the rules that take its buildings, which are how a game knows a capital.
     new CityCaptured(
       ids.cityTaken,
@@ -148,6 +168,14 @@ export const officerRules = (
 
         if (governor !== null) {
           officers.fall(governor, by);
+        }
+
+        if (
+          !game.cities
+            .getByPlayer(from)
+            .some((other: City): boolean => other !== city)
+        ) {
+          lastTakenBy.set(from, by);
         }
 
         if (isCapital?.(city) === true) {
@@ -191,11 +219,13 @@ export const officerRules = (
           .getByCaptor(player)
           .forEach((officer: Officer): void => officers.release(officer));
 
-        registry.getByPlayer(player).forEach((officer: Officer): void => {
-          officer.setPost(null);
-          officer.setSide(null, officer.captor() ?? by);
-          officer.setLoyalty(0);
-        });
+        // A player may be beaten by nobody, as when the last unit their last city fed is disbanded with its fall: it
+        //  is still whoever took that city who has them.
+        registry
+          .getByPlayer(player)
+          .forEach((officer: Officer): void =>
+            officers.loseLord(officer, by ?? lastTakenBy.get(player) ?? null)
+          );
       })
     ),
     loyalty('posted'),

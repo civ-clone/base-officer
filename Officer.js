@@ -20,6 +20,8 @@ class Officer extends DataObject_1.default {
         this._captor = null;
         this._unit = null;
         this._city = null;
+        // The turn they were last left with no post, if they have been.
+        this._leftPost = null;
         // The turn each player last tried to persuade them, by the player's id.
         this._asked = {};
         this._officer = definition.id;
@@ -27,6 +29,7 @@ class Officer extends DataObject_1.default {
         this._governance = definition.governance;
         this._guile = definition.guile;
         this._loyalty = within(definition.loyalty, 0, 100);
+        this._settled = this._loyalty;
         this._player = player;
         this.addKey('officer', 'command', 'governance', 'guile', 'loyalty', 'player', 'captor', 'unit', 'city');
     }
@@ -49,6 +52,15 @@ class Officer extends DataObject_1.default {
     setLoyalty(loyalty) {
         this._loyalty = within(loyalty, 0, 100);
     }
+    /** How loyal they are by nature to the lord they have: what they came to them with. */
+    settled() {
+        return this._settled;
+    }
+    /** Starts them afresh with a lord: as loyal as this, and by nature too. */
+    settle(loyalty) {
+        this.setLoyalty(loyalty);
+        this._settled = this._loyalty;
+    }
     /** Whom they serve: `null` for one who serves nobody. A captive still serves their own lord. */
     player() {
         return this._player;
@@ -64,6 +76,13 @@ class Officer extends DataObject_1.default {
     /** The city they govern. */
     city() {
         return this._city;
+    }
+    /** The turn they were last left with no post, or `null` for one who never has been. */
+    leftPost() {
+        return this._leftPost;
+    }
+    setLeftPost(turn) {
+        this._leftPost = turn;
     }
     askedBy(player) {
         var _a;

@@ -15,12 +15,23 @@ import City from '@civ-clone/core-city/City';
 import Defeated from '@civ-clone/core-player/Rules/Defeated';
 import Effect from '@civ-clone/core-rule/Effect';
 import Game from '@civ-clone/core-game/Game';
+import Move from '@civ-clone/base-unit-action-move/Move';
 import Player from '@civ-clone/core-player/Player';
 import Strength from '@civ-clone/core-unit/Rules/Strength';
 import TurnStart from '@civ-clone/core-player/Rules/TurnStart';
 import Unit from '@civ-clone/core-unit/Unit';
 import Yield from '@civ-clone/core-yield/Yield';
-import { expect } from 'chai';
+import { expect as chaiExpect } from 'chai';
+
+// Anything in the game as its id, and lists of them: a failure that printed a player would print the whole game.
+const plain = (value: any): any =>
+    Array.isArray(value)
+      ? value.map(plain)
+      : typeof value?.id === 'function'
+      ? value.id()
+      : value,
+  expect = (value: any, message?: string): Chai.Assertion =>
+    chaiExpect(plain(value), message);
 
 const total = (city: City, Type: typeof Yield): number =>
     city
@@ -50,14 +61,14 @@ describe('officers', (): void => {
     const { officers, cao } = await setUp(),
       guan = officers.add(person('guan-yu', { loyalty: 140 }), cao);
 
-    expect(officers.registry().named('guan-yu')).to.equal(guan);
+    expect(officers.registry().named('guan-yu')).to.equal(plain(guan));
     expect(guan.loyalty()).to.equal(100);
     expect(() => officers.add(person('guan-yu'), cao)).to.throw(TypeError);
   });
 
   describe('posts', (): void => {
     it('should be taken only where the officer is', async (): Promise<void> => {
-      const { officers, cao, liu, city, unit } = await setUp(),
+      const { game, officers, cao, liu, city, unit } = await setUp(),
         guan = officers.add(person('guan-yu'), cao),
         home = city(cao, 'Capital', 1, 1),
         far = city(cao, 'Far', 5, 5),
@@ -71,11 +82,13 @@ describe('officers', (): void => {
       // And once at one, no longer free to be at another.
       expect(officers.post(guan, home)).to.equal(false);
       expect(officers.post(guan, null)).to.equal(true);
+      expect(officers.post(guan, inside), 'the same turn').to.equal(false);
+      game.turn.increment();
       expect(officers.post(guan, inside)).to.equal(true);
       inside.setTile(outside.tile());
       expect(officers.post(guan, null), 'not from the field').to.equal(false);
       expect(officers.post(guan, outside), 'on his tile').to.equal(true);
-      expect(side(guan)).to.deep.equal([cao, null, outside]);
+      expect(side(guan)).to.deep.equal(plain([cao, null, outside]));
     });
 
     it('should be held by one at a time', async (): Promise<void> => {
@@ -88,8 +101,21 @@ describe('officers', (): void => {
       officers.post(guan, home);
       officers.post(zhang, home);
 
-      expect(officers.inCharge(home)).to.equal(zhang);
+      expect(officers.inCharge(home)).to.equal(plain(zhang));
       expect(officers.stateOf(guan)).to.equal('idle');
+    });
+
+    it('should change places in the field, which nobody leaves but by a city', async (): Promise<void> => {
+      const { officers, cao, unit } = await setUp(),
+        [guan, zhang] = ['guan-yu', 'zhang-fei'].map((id) =>
+          officers.add(person(id), cao)
+        ),
+        [one, two] = [unit(cao, Foot, 3, 3), unit(cao, Foot, 3, 3)];
+
+      guan.setPost(one);
+      zhang.setPost(two);
+      expect(officers.post(zhang, one)).to.equal(true);
+      expect([guan.unit(), zhang.unit()]).to.deep.equal(plain([two, one]));
     });
   });
 
@@ -104,9 +130,9 @@ describe('officers', (): void => {
     officers.add(person('guan-yu', { command: 10 }), cao).setPost(leads);
     officers.add(person('liao-hua', { command: 2 }), cao).setPost(also);
 
-    expect(strengths(game, leads, enemy)).to.deep.equal([5.2, 2]);
-    expect(strengths(game, enemy, beside)).to.deep.equal([4, 2.6]);
-    expect(strengths(game, away, enemy)).to.deep.equal([4, 2]);
+    expect(strengths(game, leads, enemy)).to.deep.equal(plain([5.2, 2]));
+    expect(strengths(game, enemy, beside)).to.deep.equal(plain([4, 2.6]));
+    expect(strengths(game, away, enemy)).to.deep.equal(plain([4, 2]));
   });
 
   it('should be no help to the shore from a ship', async (): Promise<void> => {
@@ -147,25 +173,23 @@ describe('officers', (): void => {
       const killed = await lose(0.05);
 
       killed.lost();
-      expect(killed.officers.registry().entries()).to.deep.equal([]);
-      expect(killed.told).to.deep.equal(['guan-yu killed']);
+      expect(killed.officers.registry().entries()).to.deep.equal(plain([]));
+      expect(killed.told).to.deep.equal(plain(['guan-yu killed']));
 
       const captured = await lose(0.3);
 
       captured.lost();
-      expect(side(captured.guan)).to.deep.equal([
-        captured.cao,
-        captured.liu,
-        null,
-      ]);
+      expect(side(captured.guan)).to.deep.equal(
+        plain([captured.cao, captured.liu, null])
+      );
       expect(
         captured.officers.registry().getByCaptor(captured.liu)
-      ).to.deep.equal([captured.guan]);
+      ).to.deep.equal(plain([captured.guan]));
 
       const away = await lose(0.9);
 
       away.lost();
-      expect(side(away.guan)).to.deep.equal([away.cao, null, null]);
+      expect(side(away.guan)).to.deep.equal(plain([away.cao, null, null]));
     });
 
     it('should see them away when nobody beat it', async (): Promise<void> => {
@@ -174,7 +198,7 @@ describe('officers', (): void => {
       army.destroy();
 
       expect(guan.captor()).to.equal(null);
-      expect(told).to.deep.equal(['guan-yu escaped']);
+      expect(told).to.deep.equal(plain(['guan-yu escaped']));
     });
 
     it('should take a governor with a city that falls, and shake everyone when it is the capital', async (): Promise<void> => {
@@ -186,8 +210,8 @@ describe('officers', (): void => {
       officers.post(xun, home);
       home.capture(liu);
 
-      expect(side(xun)).to.deep.equal([cao, liu, null]);
-      expect([xun.loyalty(), guan.loyalty()]).to.deep.equal([40, 80]);
+      expect(side(xun)).to.deep.equal(plain([cao, liu, null]));
+      expect([xun.loyalty(), guan.loyalty()]).to.deep.equal(plain([40, 80]));
     });
 
     it('should leave them out of it when it is bribed or given away', async (): Promise<void> => {
@@ -202,8 +226,8 @@ describe('officers', (): void => {
       home.transfer(liu);
       army.transfer(liu);
 
-      expect(side(xun)).to.deep.equal([cao, null, null]);
-      expect(side(guan)).to.deep.equal([cao, null, null]);
+      expect(side(xun)).to.deep.equal(plain([cao, null, null]));
+      expect(side(guan)).to.deep.equal(plain([cao, null, null]));
     });
 
     it('should leave those of a beaten lord to whoever beat him, and send his captives home', async (): Promise<void> => {
@@ -214,9 +238,19 @@ describe('officers', (): void => {
       officers.capture(guan, liu);
       game.rules.process(Defeated, liu, cao);
 
-      expect(side(zhang)).to.deep.equal([null, cao, null]);
-      expect(side(guan)).to.deep.equal([cao, null, null]);
+      expect(side(zhang)).to.deep.equal(plain([null, cao, null]));
+      expect(side(guan)).to.deep.equal(plain([cao, null, null]));
       expect(officers.persuade(zhang, cao)).to.be.a('boolean');
+    });
+
+    it('should leave them to whoever took his last city, when nobody is said to have beaten him', async (): Promise<void> => {
+      const { game, officers, cao, liu, city } = await setUp(() => 0.99),
+        zhang = officers.add(person('zhang-liao'), liu),
+        last = city(liu, 'Xiapi', 3, 3);
+
+      last.capture(cao);
+      game.rules.process(Defeated, liu, null);
+      expect(side(zhang)).to.deep.equal(plain([null, cao, null]));
     });
   });
 
@@ -230,14 +264,23 @@ describe('officers', (): void => {
     officers.capture(captive, liu);
     startTurn(game, cao);
 
-    expect([posted, idle, captive].map((one) => one.loyalty())).to.deep.equal([
-      51, 49, 46,
-    ]);
+    expect([posted, idle, captive].map((one) => one.loyalty())).to.deep.equal(
+      plain([51, 49, 46])
+    );
 
     game.rules.register(new LoyaltyChange(new Effect((): number => 5)) as any);
     startTurn(game, cao);
 
     expect(idle.loyalty(), 'and as a game says besides').to.equal(53);
+    game.rules.unregister(
+      ...(game.rules.get(LoyaltyChange as any).slice(-1) as any[])
+    );
+
+    for (let turn = 0; turn < 20; turn++) {
+      startTurn(game, cao);
+    }
+
+    expect(posted.loyalty(), 'but no more than content').to.equal(60);
   });
 
   describe('persuading', (): void => {
@@ -296,14 +339,12 @@ describe('officers', (): void => {
       zhang.setPost(others);
       officers.turn(guan, liu);
 
-      expect([army, others, beside].map((one) => one.player())).to.deep.equal([
-        liu,
-        liu,
-        cao,
-      ]);
-      expect(side(guan)).to.deep.equal([liu, null, army]);
-      expect(side(zhang)).to.deep.equal([cao, null, null]);
-      expect(guan.loyalty()).to.equal(60);
+      expect([army, others, beside].map((one) => one.player())).to.deep.equal(
+        plain([liu, liu, cao])
+      );
+      expect(side(guan)).to.deep.equal(plain([liu, null, army]));
+      expect(side(zhang)).to.deep.equal(plain([cao, null, null]));
+      expect(guan.loyalty()).to.equal(75);
     });
 
     it('should go alone from an army in a city, or at sea', async (): Promise<void> => {
@@ -320,10 +361,10 @@ describe('officers', (): void => {
       officers.turn(gan, liu);
 
       expect([home, garrison, aboard].map((one) => one.player())).to.deep.equal(
-        [cao, cao, cao]
+        plain([cao, cao, cao])
       );
-      expect(side(guan)).to.deep.equal([liu, null, null]);
-      expect(side(gan)).to.deep.equal([liu, null, null]);
+      expect(side(guan)).to.deep.equal(plain([liu, null, null]));
+      expect(side(gan)).to.deep.equal(plain([liu, null, null]));
     });
 
     it('should bring the city they govern, with those in it, but never the capital or the last', async (): Promise<void> => {
@@ -339,10 +380,12 @@ describe('officers', (): void => {
       officers.post(man, wan);
       officers.turn(xun, liu);
 
-      expect(home.player()).to.equal(cao);
+      expect(home.player()).to.equal(plain(cao));
       officers.turn(man, liu);
-      expect([wan.player(), garrison.player()]).to.deep.equal([liu, liu]);
-      expect(side(man)).to.deep.equal([liu, null, wan]);
+      expect([wan.player(), garrison.player()]).to.deep.equal(
+        plain([liu, liu])
+      );
+      expect(side(man)).to.deep.equal(plain([liu, null, wan]));
 
       const only = city(liu, 'Only', 3, 6);
 
@@ -350,8 +393,8 @@ describe('officers', (): void => {
       home.setName('Xuchang');
       officers.post(last, home);
       officers.turn(last, liu);
-      expect(home.player()).to.equal(cao);
-      expect(only.player()).to.equal(liu);
+      expect(home.player()).to.equal(plain(cao));
+      expect(only.player()).to.equal(plain(liu));
     });
   });
 
@@ -375,12 +418,80 @@ describe('officers', (): void => {
     automatic.add(cao.id());
     startTurn(game, cao);
 
-    expect(captive.player()).to.equal(cao);
-    expect(leader.unit()).to.equal(strongest);
-    expect(governor.city()).to.equal(home);
+    expect(captive.player()).to.equal(plain(cao));
+    expect(leader.unit()).to.equal(plain(strongest));
+    expect(governor.city()).to.equal(plain(home));
     expect(
       [captive, spare].filter((one) => one.unit() !== null)
     ).to.have.length(1);
+  });
+
+  it('should set out with an army that attacks, for a player who leaves it to them', async (): Promise<void> => {
+    const { game, officers, cao, city, unit, at } = await setUp(),
+      guan = officers.add(person('guan-yu', { command: 9 }), cao),
+      xu = officers.add(person('xu-huang', { command: 7 }), cao),
+      go = (army: Unit, x: number, y: number): void =>
+        army.action(new Move(army.tile(), at(x, y), army, game.rules));
+
+    city(cao, 'Capital', 1, 1);
+    city(cao, 'Xuchang', 5, 5);
+
+    const garrison = unit(cao, Foot, 1, 1),
+      horse = unit(cao, Horse, 1, 1),
+      foot = unit(cao, Foot, 1, 1),
+      others = unit(cao, Horse, 5, 5);
+
+    officers.post(guan, garrison);
+    officers.post(xu, foot);
+    go(horse, 2, 2);
+    expect(guan.unit(), 'not for a person').to.equal(plain(garrison));
+
+    horse.setTile(at(1, 1));
+    automatic.add(cao.id());
+    go(foot, 1, 2);
+    expect(guan.unit(), 'nor with one that defends').to.equal(plain(garrison));
+    foot.setTile(at(1, 1));
+    go(horse, 2, 2);
+    expect(guan.unit()).to.equal(plain(horse));
+
+    // Nobody is at the other city: someone is called back, and is ready from the next turn.
+    go(others, 5, 6);
+    expect(officers.stateOf(xu)).to.equal('idle');
+    others.setTile(at(5, 5));
+    go(others, 6, 6);
+    expect(officers.stateOf(xu)).to.equal('idle');
+    others.setTile(at(5, 5));
+    game.turn.increment();
+    go(others, 6, 6);
+    expect(xu.unit()).to.equal(plain(others));
+  });
+
+  it('should court a rival’s with gold to spare, for more when they’d not come alone', async (): Promise<void> => {
+    const { game, officers, cao, liu, unit } = await setUp(() => 0),
+      xu = officers.add(person('xu-you', { loyalty: 20 }), liu),
+      alone = officers.priceFor(xu, cao);
+
+    automatic.add(cao.id());
+    xu.setPost(unit(liu, Foot, 3, 3));
+    unit(liu, Foot, 3, 3);
+    expect(officers.priceFor(xu, cao)).to.equal(plain(alone + 80));
+
+    startTurn(game, cao);
+    expect(xu.player(), 'with no gold').to.equal(plain(liu));
+    purses.set(cao.id(), alone + 80);
+    startTurn(game, cao);
+    expect(xu.player()).to.equal(plain(cao));
+    expect(officers.canPersuade(xu, liu), 'nor bought back').to.equal(false);
+  });
+
+  it('should be the more loyal for being let go', async (): Promise<void> => {
+    const { officers, cao, liu } = await setUp(),
+      guan = officers.add(person('guan-yu'), liu);
+
+    officers.capture(guan, cao);
+    officers.release(guan);
+    expect(side(guan)).to.deep.equal(plain([liu, null, null]));
+    expect(guan.loyalty()).to.equal(60);
   });
 
   it('should be saved with the game, and go on as they were', async (): Promise<void> => {
@@ -403,11 +514,13 @@ describe('officers', (): void => {
 
     expect(loaded.officers).to.be.instanceOf(Officers);
     expect(registry.entries()).to.have.length(3);
-    expect(guan2.unit()).to.equal(loaded.game.units.entries()[0]);
-    expect(registry.getByUnit(loaded.game.units.entries()[0])).to.equal(guan2);
+    expect(guan2.unit()).to.equal(plain(loaded.game.units.entries()[0]));
+    expect(registry.getByUnit(loaded.game.units.entries()[0])).to.equal(
+      plain(guan2)
+    );
     expect(loaded.officers.commandOver(guan2.unit()!)).to.be.above(0);
     expect(xun2.city()!.name()).to.equal('Capital');
-    expect(side(captive2)).to.deep.equal([cao2, liu2, null]);
+    expect(side(captive2)).to.deep.equal(plain([cao2, liu2, null]));
     expect(
       loaded.officers.canPersuade(captive2, liu2),
       'asked already this turn'

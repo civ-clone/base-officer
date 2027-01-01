@@ -10,6 +10,7 @@ const Effect_1 = require("@civ-clone/core-rule/Effect");
 const High_1 = require("@civ-clone/core-rule/Priorities/High");
 const Low_1 = require("@civ-clone/core-rule/Priorities/Low");
 const Rules_1 = require("./Rules");
+const Moved_1 = require("@civ-clone/core-unit/Rules/Moved");
 const Strength_1 = require("@civ-clone/core-unit/Rules/Strength");
 const TurnStart_1 = require("@civ-clone/core-player/Rules/TurnStart");
 const Destroyed_2 = require("@civ-clone/core-unit/Rules/Destroyed");
@@ -30,6 +31,7 @@ const officerRuleIds = (id) => ({
     command: `${id}:unit/strength/officer`,
     governor: `${id}:city/yield-modifier/governor`,
     idle: `${id}:officer/loyalty/idle`,
+    leads: `${id}:unit/moved/officer`,
     lordLost: `${id}:player/defeated/officers`,
     posted: `${id}:officer/loyalty/posted`,
     turn: `${id}:player/turn-start/officers`,
@@ -40,7 +42,12 @@ exports.officerRuleIds = officerRuleIds;
  *  and how their loyalty changes each turn. `id` begins the id of each.
  */
 const officerRules = (game, officers, id) => {
-    const ids = (0, exports.officerRuleIds)(id), { governs = [], isCapital, automatic } = officers.options, { numbers } = officers, loyalty = (state) => new Rules_1.LoyaltyChange(ids[state], new Criterion_1.default((officer) => officers.stateOf(officer) === state), new Effect_1.default(() => numbers[state]));
+    const ids = (0, exports.officerRuleIds)(id), { governs = [], isCapital, automatic } = officers.options, { numbers } = officers, 
+    // Who took each player's last city. Only asked as that city falls, so it needs no saving.
+    lastTakenBy = new WeakMap(), loyalty = (state) => new Rules_1.LoyaltyChange(ids[state], new Criterion_1.default((officer) => officers.stateOf(officer) === state), new Effect_1.default((officer) => state === 'posted' &&
+        officer.loyalty() >= officer.settled() + numbers.content
+        ? 0
+        : numbers[state]));
     return [
         // After the ground and being dug in, as a share of what those come to.
         new Strength_1.default(ids.command, new Low_1.default(), new Effect_1.default((attacker, defender, attack, defence) => {
@@ -64,7 +71,7 @@ const officerRules = (game, officers, id) => {
                             .reduce((total, made) => total + made.value(), 0),
                     ])
                         .filter(([, total]) => total > 0)
-                        .map(([YieldType, total]) => new YieldType(total * share, exports.GOVERNOR));
+                        .map(([YieldType, total]) => new YieldType(Math.round(total * share), exports.GOVERNOR));
                 })),
             ]
             : []),
@@ -82,11 +89,17 @@ const officerRules = (game, officers, id) => {
                 officers.escape(officer);
             }
         })),
+        new Moved_1.default(ids.leads, new Criterion_1.default((unit, action) => action.from() !== unit.tile() && (automatic === null || automatic === void 0 ? void 0 : automatic(unit.player())) === true), new Effect_1.default((unit, action) => officers.setOut(unit, action.from()))),
         // Before the rules that take its buildings, which are how a game knows a capital.
         new Captured_1.default(ids.cityTaken, new High_1.default(), new Effect_1.default((city, by, from) => {
             const governor = officers.inCharge(city);
             if (governor !== null) {
                 officers.fall(governor, by);
+            }
+            if (!game.cities
+                .getByPlayer(from)
+                .some((other) => other !== city)) {
+                lastTakenBy.set(from, by);
             }
             if ((isCapital === null || isCapital === void 0 ? void 0 : isCapital(city)) === true) {
                 officers
@@ -113,12 +126,11 @@ const officerRules = (game, officers, id) => {
             registry
                 .getByCaptor(player)
                 .forEach((officer) => officers.release(officer));
-            registry.getByPlayer(player).forEach((officer) => {
-                var _a;
-                officer.setPost(null);
-                officer.setSide(null, (_a = officer.captor()) !== null && _a !== void 0 ? _a : by);
-                officer.setLoyalty(0);
-            });
+            // A player may be beaten by nobody, as when the last unit their last city fed is disbanded with its fall: it
+            //  is still whoever took that city who has them.
+            registry
+                .getByPlayer(player)
+                .forEach((officer) => { var _a; return officers.loseLord(officer, (_a = by !== null && by !== void 0 ? by : lastTakenBy.get(player)) !== null && _a !== void 0 ? _a : null); });
         })),
         loyalty('posted'),
         loyalty('idle'),

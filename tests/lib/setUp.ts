@@ -11,6 +11,8 @@ import Effect from '@civ-clone/core-rule/Effect';
 import Game from '@civ-clone/core-game/Game';
 import Generator from '@civ-clone/core-world-generator/Generator';
 import { OfficerOptions } from '../../officers';
+import MovementCost from '@civ-clone/core-unit/Rules/MovementCost';
+import ValidateMove from '@civ-clone/core-unit/Rules/ValidateMove';
 import Player from '@civ-clone/core-player/Player';
 import Terrain from '@civ-clone/core-terrain/Terrain';
 import Tile from '@civ-clone/core-world/Tile';
@@ -66,6 +68,7 @@ const options: OfficerOptions = {
 
     return true;
   },
+  spare: (player: Player): number => purses.get(player.id()) ?? 0,
   automatic: (player: Player): boolean => automatic.has(player.id()),
 };
 
@@ -93,6 +96,8 @@ export const newGame = (
         }
       })
     ),
+    new MovementCost(new Effect((): number => 1)),
+    new ValidateMove(new Effect((): boolean => true)),
     new Destroyed(
       new Effect((unit: Unit): void => {
         game.units.unregister(unit);
@@ -135,7 +140,7 @@ export const person = (
 export const setUp = async (roll?: () => number) => {
   const { game, officers } = newGame(roll),
     world = await new World(
-      new Fields(9, 9, { wrap: { x: false, y: false } } as any),
+      new Fields(9, 9, { wrapX: false, wrapY: false }),
       game.rules,
       game.landMasses
     ).build(),
@@ -148,11 +153,19 @@ export const setUp = async (roll?: () => number) => {
   purses.clear();
   automatic.clear();
 
-  ['posted', 'captured', 'escaped', 'killed', 'released', 'turned'].forEach(
-    (what) =>
-      game.engine.on(`officer:${what}`, (officer: Officer) =>
-        told.push(`${officer.officer()} ${what}`)
-      )
+  [
+    'posted',
+    'relieved',
+    'captured',
+    'escaped',
+    'killed',
+    'released',
+    'turned',
+    'lordless',
+  ].forEach((what) =>
+    game.engine.on(`officer:${what}`, (officer: Officer) =>
+      told.push(`${officer.officer()} ${what}`)
+    )
   );
 
   const at = (x: number, y: number): Tile => world.get(x, y);
