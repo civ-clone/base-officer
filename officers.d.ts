@@ -80,6 +80,7 @@ export declare class Officers {
   readonly numbers: OfficerNumbers;
   readonly options: OfficerOptions;
   private _game;
+  private _calledBack;
   constructor(game: Game, options?: OfficerOptions);
   registry(): OfficerRegistry;
   /** Brings someone into the game, serving `player`, or nobody. Refused if they are in it already. */
@@ -154,7 +155,7 @@ export declare class Officers {
   /**
    * `unit` has left the city at `from`: for a computer player, if it is one that attacks and nobody leads those with it,
    *  the best commander goes too. They come from the garrison it leaves, or from those with no post. With none of
-   *  those, the best in another garrison is called back, for the next army to set out.
+   *  those, the best in another garrison is called back, for the next army to set out: one a turn.
    */
   setOut(unit: Unit, from: Tile): void;
   private _court;

@@ -117,6 +117,8 @@ export class Officers {
   readonly numbers: OfficerNumbers;
   readonly options: OfficerOptions;
   private _game: Game;
+  // The turn each player last called a commander back for an army that left without one.
+  private _calledBack = new WeakMap<Player, number>();
 
   constructor(game: Game, options: OfficerOptions = {}) {
     this._game = game;
@@ -528,7 +530,7 @@ export class Officers {
   /**
    * `unit` has left the city at `from`: for a computer player, if it is one that attacks and nobody leads those with it,
    *  the best commander goes too. They come from the garrison it leaves, or from those with no post. With none of
-   *  those, the best in another garrison is called back, for the next army to set out.
+   *  those, the best in another garrison is called back, for the next army to set out: one a turn.
    */
   setOut(unit: Unit, from: Tile): void {
     const player = unit.player();
@@ -578,11 +580,17 @@ export class Officers {
       return;
     }
 
+    // One a turn: a dozen units leaving together are one army, and would strip every garrison.
+    if (this._calledBack.get(player) === this._game.turn.value()) {
+      return;
+    }
+
     const elsewhere = commanders.find((officer: Officer): boolean =>
       this.canPost(officer, null)
     );
 
     if (elsewhere !== undefined) {
+      this._calledBack.set(player, this._game.turn.value());
       this.post(elsewhere, null);
     }
   }

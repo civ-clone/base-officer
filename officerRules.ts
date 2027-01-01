@@ -4,6 +4,7 @@ import CityDestroyed from '@civ-clone/core-city/Rules/Destroyed';
 import CityTransferred from '@civ-clone/core-city/Rules/Transferred';
 import Action from '@civ-clone/core-unit/Action';
 import City from '@civ-clone/core-city/City';
+import { CityAttackers } from './CityAttackers';
 import Criterion from '@civ-clone/core-rule/Criterion';
 import Defeated from '@civ-clone/core-player/Rules/Defeated';
 import Effect from '@civ-clone/core-rule/Effect';
@@ -35,9 +36,12 @@ export const officerRuleIds = (id: string) => ({
   armyLost: `${id}:unit/destroyed/officer`,
   armyTurned: `${id}:unit/transferred/officer`,
   captive: `${id}:officer/loyalty/captive`,
+  battle: `${id}:unit/defeated/city-attacked`,
+  battleOver: `${id}:unit/defeated/city-attacked-over`,
   cityDestroyed: `${id}:city/destroyed/officer`,
   cityGiven: `${id}:city/transferred/officer`,
   cityTaken: `${id}:city/captured/officer`,
+  cityTakenOver: `${id}:city/captured/officer-over`,
   command: `${id}:unit/strength/officer`,
   governor: `${id}:city/yield-modifier/governor`,
   idle: `${id}:officer/loyalty/idle`,
@@ -59,8 +63,34 @@ export const officerRules = (
   const ids = officerRuleIds(id),
     { governs = [], isCapital, automatic } = officers.options,
     { numbers } = officers,
-    // Who took each player's last city. Only asked as that city falls, so it needs no saving.
-    lastTakenBy = new WeakMap<Player, Player>(),
+    attackers = new CityAttackers(game.cities),
+    // The cities being captured just now: one that is destroyed by it has been seen to already.
+    beingTaken = new Set<City>(),
+    // `from` has lost `city`, to `by` if to anyone.
+    lost = (city: City, by: Player | null, from: Player): void => {
+      const governor = officers.inCharge(city),
+        people = officers.registry().getByPlayer(from);
+
+      if (governor !== null) {
+        officers.fall(governor, by);
+      }
+
+      // Theirs may go on without a city, and be beaten by nobody, as when their last unit is disbanded: it is still
+      //  whoever took the last city who has their officers.
+      if (
+        !game.cities
+          .getByPlayer(from)
+          .some((other: City): boolean => other !== city && !other.destroyed())
+      ) {
+        people.forEach((officer: Officer): void => officer.setClaimedBy(by));
+      }
+
+      if (isCapital?.(city) === true) {
+        people.forEach((officer: Officer): void =>
+          officer.setLoyalty(officer.loyalty() + numbers.capitalFell)
+        );
+      }
+    },
     loyalty = (state: 'captive' | 'idle' | 'posted'): Rule =>
       new LoyaltyChange(
         ids[state],
@@ -153,7 +183,9 @@ export const officerRules = (
       ids.leads,
       new Criterion(
         (unit: Unit, action: Action): boolean =>
-          action.from() !== unit.tile() && automatic?.(unit.player()) === true
+          // A journey's end is told of with where it began: each step of it has been told of already.
+          action.from().isNeighbourOf(unit.tile()) &&
+          automatic?.(unit.player()) === true
       ),
       new Effect((unit: Unit, action: Action): void =>
         officers.setOut(unit, action.from())
@@ -164,29 +196,14 @@ export const officerRules = (
       ids.cityTaken,
       new High(),
       new Effect((city: City, by: Player, from: Player): void => {
-        const governor = officers.inCharge(city);
-
-        if (governor !== null) {
-          officers.fall(governor, by);
-        }
-
-        if (
-          !game.cities
-            .getByPlayer(from)
-            .some((other: City): boolean => other !== city)
-        ) {
-          lastTakenBy.set(from, by);
-        }
-
-        if (isCapital?.(city) === true) {
-          officers
-            .registry()
-            .getByPlayer(from)
-            .forEach((officer: Officer): void =>
-              officer.setLoyalty(officer.loyalty() + numbers.capitalFell)
-            );
-        }
+        beingTaken.add(city);
+        lost(city, by, from);
       })
+    ),
+    new CityCaptured(
+      ids.cityTakenOver,
+      new Low(),
+      new Effect((city: City): void => void beingTaken.delete(city))
     ),
     new CityTransferred(
       ids.cityGiven,
@@ -202,13 +219,12 @@ export const officerRules = (
       ids.cityDestroyed,
       new High(),
       new Effect((city: City, by: Player | null): void => {
-        const governor = officers.inCharge(city);
-
-        if (governor !== null) {
-          officers.fall(governor, by);
+        if (!beingTaken.has(city)) {
+          lost(city, by ?? attackers.of(city), city.player());
         }
       })
     ),
+    ...attackers.rules(ids.battle, ids.battleOver),
     // Their officers serve nobody: held by whoever beat them, if anyone did. Those they held go home.
     new Defeated(
       ids.lordLost,
@@ -219,13 +235,17 @@ export const officerRules = (
           .getByCaptor(player)
           .forEach((officer: Officer): void => officers.release(officer));
 
-        // A player may be beaten by nobody, as when the last unit their last city fed is disbanded with its fall: it
-        //  is still whoever took that city who has them.
         registry
           .getByPlayer(player)
           .forEach((officer: Officer): void =>
-            officers.loseLord(officer, by ?? lastTakenBy.get(player) ?? null)
+            officers.loseLord(officer, by ?? officer.claimedBy())
           );
+
+        // Nobody is held by a player who is out of the game.
+        registry
+          .entries()
+          .filter((officer: Officer): boolean => officer.claimedBy() === player)
+          .forEach((officer: Officer): void => officer.setClaimedBy(null));
       })
     ),
     loyalty('posted'),

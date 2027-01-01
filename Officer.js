@@ -20,6 +20,8 @@ class Officer extends DataObject_1.default {
         this._captor = null;
         this._unit = null;
         this._city = null;
+        // Who took their lord's last city, while their lord fights on without one.
+        this._claimedBy = null;
         // The turn they were last left with no post, if they have been.
         this._leftPost = null;
         // The turn each player last tried to persuade them, by the player's id.
@@ -84,6 +86,13 @@ class Officer extends DataObject_1.default {
     setLeftPost(turn) {
         this._leftPost = turn;
     }
+    /** Who took their lord's last city, and will have them if their lord is beaten by nobody in particular. */
+    claimedBy() {
+        return this._claimedBy;
+    }
+    setClaimedBy(player) {
+        this._claimedBy = player;
+    }
     askedBy(player) {
         var _a;
         return (_a = this._asked[player.id()]) !== null && _a !== void 0 ? _a : null;
@@ -99,6 +108,9 @@ class Officer extends DataObject_1.default {
     }
     /** Whom they serve and who holds them, together: a captive has no post. */
     setSide(player, captor = null) {
+        if (player !== this._player) {
+            this._claimedBy = null;
+        }
         this._player = player;
         this._captor = captor;
         if (captor !== null) {

@@ -38,6 +38,7 @@ export declare class Officer extends DataObject {
   private _captor;
   private _unit;
   private _city;
+  private _claimedBy;
   private _leftPost;
   private _asked;
   constructor(definition: OfficerDefinition, player: Player | null);
@@ -63,6 +64,9 @@ export declare class Officer extends DataObject {
   /** The turn they were last left with no post, or `null` for one who never has been. */
   leftPost(): number | null;
   setLeftPost(turn: number): void;
+  /** Who took their lord's last city, and will have them if their lord is beaten by nobody in particular. */
+  claimedBy(): Player | null;
+  setClaimedBy(player: Player | null): void;
   askedBy(player: Player): number | null;
   setAskedBy(player: Player, turn: number): void;
   /** Puts them in charge of `post`, or of nothing. */

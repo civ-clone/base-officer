@@ -1,3 +1,6 @@
+import Captured from '@civ-clone/core-city/Rules/Captured';
+import UnitDefeated from '@civ-clone/core-unit/Rules/Defeated';
+import Moved from '@civ-clone/core-unit/Rules/Moved';
 import { Attack, Defence } from '@civ-clone/core-unit/Yields';
 import { LoyaltyChange, Officer, Officers } from '..';
 import setUp, {
@@ -55,6 +58,21 @@ const total = (city: City, Type: typeof Yield): number =>
     officer.captor(),
     officer.unit() ?? officer.city(),
   ];
+
+// The last defender of `city` beaten by `by`, which destroys it, as Civilization has it of one of a single citizen.
+const beatLast = (game: Game, city: City, by: Player): void => {
+  const [attacker, defender] = [by, city.player()].map((player) => ({
+      player: () => player,
+      tile: () => city.tile(),
+    })),
+    razed = new UnitDefeated(new Effect((): void => city.destroy()));
+
+  game.rules.register(razed as any);
+  game.rules.process(UnitDefeated as any, defender, attacker, {
+    unit: () => attacker,
+  });
+  game.rules.unregister(razed as any);
+};
 
 describe('officers', (): void => {
   it('should be one of each, known by their id', async (): Promise<void> => {
@@ -252,6 +270,89 @@ describe('officers', (): void => {
       game.rules.process(Defeated, liu, null);
       expect(side(zhang)).to.deep.equal(plain([null, cao, null]));
     });
+  });
+
+  describe('a city destroyed as it falls', (): void => {
+    const last = async () => {
+      const made = await setUp(() => 0.2),
+        { officers, cao, city } = made,
+        xu = city(cao, 'Capital', 1, 1),
+        xun = officers.add(person('xun-yu'), cao),
+        guan = officers.add(person('guan-yu'), cao);
+
+      officers.post(xun, xu);
+
+      return { ...made, xu, xun, guan };
+    };
+
+    it('should leave its governor, and a beaten lord’s others, to whoever beat its last defender', async (): Promise<void> => {
+      const { game, liu, cao, xu, xun, guan } = await last();
+
+      beatLast(game, xu, liu);
+      expect(xun.captor() === liu).to.equal(true);
+      game.rules.process(Defeated, cao, null);
+      expect([xun, guan].map((one) => one.captor()?.id())).to.deep.equal([
+        liu.id(),
+        liu.id(),
+      ]);
+    });
+
+    it('should be seen to once when capturing it destroys it', async (): Promise<void> => {
+      const { game, officers, liu, xu, guan, told } = await last();
+
+      officers.add(person('zhang-fei'), liu);
+      game.rules.register(
+        new Captured(new Effect((taken: City): void => taken.destroy())) as any
+      );
+      xu.capture(liu);
+      expect(guan.loyalty(), 'the capital').to.equal(40);
+      expect(officers.registry().named('zhang-fei')!.loyalty()).to.equal(50);
+      expect(told.filter((one) => one.endsWith('captured'))).to.have.length(1);
+    });
+
+    it('should be remembered, saved and all, until whoever took it is out of the game', async (): Promise<void> => {
+      const { game, liu, cao, xu, guan } = await last();
+
+      xu.capture(liu);
+
+      const loaded = reload(game),
+        [cao2, liu2] = loaded.game.players.entries(),
+        guan2 = loaded.officers.registry().named('guan-yu')!;
+
+      loaded.game.rules.process(Defeated, cao2, null);
+      expect(guan2.captor() === liu2).to.equal(true);
+
+      game.rules.process(Defeated, liu, null);
+      game.rules.process(Defeated, cao, null);
+      expect(guan.captor()).to.equal(null);
+    });
+  });
+
+  it('should not join an army that is told of again at its journey’s end, nor strip every garrison for one', async (): Promise<void> => {
+    const { game, officers, cao, city, unit, at } = await setUp(),
+      guan = officers.add(person('guan-yu', { command: 9 }), cao),
+      others = [3, 5, 7].map((y) => {
+        const officer = officers.add(person(`at-${y}`), cao);
+
+        city(cao, `City ${y}`, 1, y);
+        officer.setPost(unit(cao, Foot, 1, y));
+
+        return officer;
+      }),
+      garrison = unit(cao, Foot, 1, 1),
+      horse = unit(cao, Horse, 4, 1);
+
+    city(cao, 'Xuchang', 1, 1);
+    guan.setPost(garrison);
+    automatic.add(cao.id());
+    game.rules.process(Moved, horse, { from: () => at(1, 1) } as any);
+    expect(guan.unit()?.id()).to.equal(garrison.id());
+
+    guan.setSide(null);
+    [unit(cao, Horse, 2, 1), unit(cao, Horse, 2, 2)].forEach((army) =>
+      game.rules.process(Moved, army, { from: () => at(1, 1) } as any)
+    );
+    expect(others.filter((one) => one.unit() === null)).to.have.length(1);
   });
 
   it('should grow more loyal with a post, and less without one or in captivity', async (): Promise<void> => {

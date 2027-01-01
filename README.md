@@ -70,7 +70,7 @@ When a player is beaten their officers serve nobody, and are held by whoever bea
 
 `manage(player)` asks their captives to join, and a rival's officer if there is gold to `spare`, and gives each officer
 with no post the one they'd do best. When an army that attacks sets out from a city with nobody to lead it, the best
-commander to hand goes too (`setOut`). `automatic` says whose turn starts with the first, and whose armies do the second.
+commander to hand goes too (`setOut`), or one is called back from another garrison, one a turn. `automatic` says whose turn starts with the first, and whose armies do the second.
 
 ## For a UI
 

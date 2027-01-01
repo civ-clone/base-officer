@@ -10,9 +10,12 @@ export declare const officerRuleIds: (id: string) => {
   armyLost: string;
   armyTurned: string;
   captive: string;
+  battle: string;
+  battleOver: string;
   cityDestroyed: string;
   cityGiven: string;
   cityTaken: string;
+  cityTakenOver: string;
   command: string;
   governor: string;
   idle: string;
