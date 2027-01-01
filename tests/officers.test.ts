@@ -758,10 +758,13 @@ describe('what a person is offered', (): void => {
 
   it('should tell of a unit that has gained a commander, or lost one', async (): Promise<void> => {
     const { game, officers, cao, liu, city, unit } = await setUp(),
-      armies: string[] = [];
+      armies: string[] = [],
+      cities: string[] = [];
 
     game.engine.on('officer:army', (army: Unit) => armies.push(army.id()));
-    city(cao, 'Xu', 1, 1);
+    game.engine.on('officer:city', (of: City) => cities.push(of.id()));
+
+    const xu = city(cao, 'Xu', 1, 1);
 
     const foot = unit(cao, Foot, 1, 1),
       horse = unit(cao, Horse, 1, 1),
@@ -774,8 +777,13 @@ describe('what a person is offered', (): void => {
     officers.post(liao, horse);
     expect(armies.splice(0)).to.deep.equal([foot.id(), horse.id()]);
 
-    officers.capture(liao, liu);
+    officers.post(liao, xu);
     expect(armies.splice(0)).to.deep.equal([horse.id()]);
     expect(officers.leaderOf(horse)).to.equal(null);
+    expect(cities.splice(0)).to.deep.equal([xu.id()]);
+
+    officers.capture(liao, liu);
+    expect(armies).to.deep.equal([]);
+    expect(cities).to.deep.equal([xu.id()]);
   });
 });

@@ -74,8 +74,8 @@ export type OfficerOptions = {
  *
  * What happens is told on the game's engine, for a UI: `officer:posted`, `officer:captured`, `officer:escaped`,
  *  `officer:killed`, `officer:relieved` (left with no post), `officer:released`, `officer:turned` and
- *  `officer:lordless`, each with the officer first. And `officer:army`, with a unit that has a commander it hadn't, or has
- *  lost one.
+ *  `officer:lordless`, each with the officer first. And `officer:army`, with a unit that has gained a commander or lost one,
+ *  and `officer:city`, with a city and its governor.
  */
 export declare class Officers {
   readonly numbers: OfficerNumbers;
@@ -173,7 +173,7 @@ export declare class Officers {
   private _isFree;
   private _put;
   private _side;
-  private _ledAnew;
+  private _tellPosts;
   private _unpost;
   private _sizeOf;
   private _serves;

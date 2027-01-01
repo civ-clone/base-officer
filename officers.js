@@ -38,8 +38,8 @@ const isUnit = (post) => post instanceof Unit_1.default;
  *
  * What happens is told on the game's engine, for a UI: `officer:posted`, `officer:captured`, `officer:escaped`,
  *  `officer:killed`, `officer:relieved` (left with no post), `officer:released`, `officer:turned` and
- *  `officer:lordless`, each with the officer first. And `officer:army`, with a unit that has a commander it hadn't, or has
- *  lost one.
+ *  `officer:lordless`, each with the officer first. And `officer:army`, with a unit that has gained a commander or lost one,
+ *  and `officer:city`, with a city and its governor.
  */
 class Officers {
     constructor(game, options = {}) {
@@ -467,22 +467,24 @@ class Officers {
     _isFree(officer) {
         return officer.leftPost() !== this._game.turn.value();
     }
-    // Every change of post goes by here, so that a unit's player can be shown who has come to lead it, or no longer does.
+    // Every change of post goes by here, so that whoever shows an army or a city hears who has come to it, or gone.
     _put(officer, post) {
-        const before = officer.unit();
+        var _a, _b;
+        const before = (_a = officer.unit()) !== null && _a !== void 0 ? _a : officer.city();
         officer.setPost(post);
-        this._ledAnew(before, officer.unit());
+        this._tellPosts(before, (_b = officer.unit()) !== null && _b !== void 0 ? _b : officer.city());
     }
     _side(officer, player, captor = null) {
-        const before = officer.unit();
+        var _a, _b;
+        const before = (_a = officer.unit()) !== null && _a !== void 0 ? _a : officer.city();
         officer.setSide(player, captor);
-        this._ledAnew(before, officer.unit());
+        this._tellPosts(before, (_b = officer.unit()) !== null && _b !== void 0 ? _b : officer.city());
     }
-    _ledAnew(before, now) {
+    _tellPosts(before, now) {
         if (before !== now) {
-            [before, now].forEach((unit) => {
-                if (unit !== null) {
-                    this._game.engine.emit('officer:army', unit);
+            [before, now].forEach((post) => {
+                if (post !== null) {
+                    this._game.engine.emit(`officer:${isUnit(post) ? 'army' : 'city'}`, post);
                 }
             });
         }
