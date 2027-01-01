@@ -3,6 +3,9 @@ import CityCaptured from '@civ-clone/core-city/Rules/Captured';
 import CityDestroyed from '@civ-clone/core-city/Rules/Destroyed';
 import CityTransferred from '@civ-clone/core-city/Rules/Transferred';
 import Action from '@civ-clone/core-unit/Action';
+import PlayerActionRule from '@civ-clone/core-player/Rules/Action';
+import PlayerAction from '@civ-clone/core-player/PlayerAction';
+import { PersuadeOfficer, PostOfficer, ReleaseOfficer } from './PlayerActions';
 import City from '@civ-clone/core-city/City';
 import { CityAttackers } from './CityAttackers';
 import Criterion from '@civ-clone/core-rule/Criterion';
@@ -33,6 +36,7 @@ export const COMMANDER = 'Commander';
 
 /** The ids of the rules `officerRules` makes. */
 export const officerRuleIds = (id: string) => ({
+  actions: `${id}:player/action/officers`,
   armyLost: `${id}:unit/destroyed/officer`,
   armyTurned: `${id}:unit/transferred/officer`,
   captive: `${id}:officer/loyalty/captive`,
@@ -246,6 +250,32 @@ export const officerRules = (
           .entries()
           .filter((officer: Officer): boolean => officer.claimedBy() === player)
           .forEach((officer: Officer): void => officer.setClaimedBy(null));
+      })
+    ),
+    // What a person may do: a computer player's are seen to as its turn starts.
+    new PlayerActionRule(
+      ids.actions,
+      new Criterion((player: Player): boolean => automatic?.(player) !== true),
+      new Effect((player: Player): PlayerAction[] => {
+        const registry = officers.registry();
+
+        return [
+          ...(registry
+            .getByPlayer(player)
+            .some((officer: Officer): boolean => officer.captor() === null)
+            ? [new PostOfficer(player)]
+            : []),
+          ...(registry
+            .entries()
+            .some((officer: Officer): boolean =>
+              officers.canPersuade(officer, player)
+            )
+            ? [new PersuadeOfficer(player)]
+            : []),
+          ...(registry.getByCaptor(player).length > 0
+            ? [new ReleaseOfficer(player)]
+            : []),
+        ];
       })
     ),
     loyalty('posted'),

@@ -2,7 +2,15 @@ import Captured from '@civ-clone/core-city/Rules/Captured';
 import UnitDefeated from '@civ-clone/core-unit/Rules/Defeated';
 import Moved from '@civ-clone/core-unit/Rules/Moved';
 import { Attack, Defence } from '@civ-clone/core-unit/Yields';
-import { LoyaltyChange, Officer, Officers } from '..';
+import {
+  LoyaltyChange,
+  Officer,
+  Officers,
+  officerReport,
+  postsFor,
+  reportedPostsFor,
+} from '..';
+import PlayerActionRule from '@civ-clone/core-player/Rules/Action';
 import setUp, {
   Food,
   Foot,
@@ -626,5 +634,156 @@ describe('officers', (): void => {
       loaded.officers.canPersuade(captive2, liu2),
       'asked already this turn'
     ).to.equal(false);
+  });
+});
+
+describe('what a person is offered', (): void => {
+  const actions = (game: Game, player: Player): string[] =>
+    game.rules
+      .process(PlayerActionRule, player)
+      .flat()
+      .map((action) => action.constructor.name);
+
+  it('should offer a person what there is to do, and a computer player nothing', async (): Promise<void> => {
+    const { game, officers, cao, liu, city } = await setUp();
+
+    city(cao, 'Capital', 1, 1);
+    expect(actions(game, cao)).to.deep.equal([]);
+
+    const guan = officers.add(person('guan', { loyalty: 90 }), liu);
+
+    officers.add(person('xun'), cao);
+    expect(actions(game, cao)).to.deep.equal(['PostOfficer']);
+
+    officers.capture(guan, cao);
+    expect(actions(game, cao)).to.deep.equal([
+      'PostOfficer',
+      'PersuadeOfficer',
+      'ReleaseOfficer',
+    ]);
+
+    automatic.add(cao.id());
+    expect(actions(game, cao)).to.deep.equal([]);
+  });
+
+  it('should report a player’s own officers with their posts, and others’ without', async (): Promise<void> => {
+    const { officers, cao, liu, city, unit } = await setUp(),
+      xu = city(cao, 'Xu', 1, 1),
+      horse = unit(cao, Horse, 4, 4),
+      cheng = city(liu, 'Cheng', 6, 6);
+
+    unit(cao, Foot, 4, 4);
+
+    const xun = officers.add(person('xun'), cao),
+      liao = officers.add(person('liao'), cao),
+      fei = officers.add(person('fei', { loyalty: 40 }), liu);
+
+    officers.add(person('guan', { loyalty: 100 }), liu);
+    officers.post(xun, xu);
+    liao.setPost(horse);
+    officers.post(fei, cheng);
+
+    const { own, captives, others } = officerReport(officers, cao);
+
+    expect(own.map(({ officer, post }) => [officer, post])).to.deep.equal([
+      [
+        'xun',
+        {
+          id: xu.id(),
+          kind: 'city',
+          x: 1,
+          y: 1,
+          city: 'Xu',
+          unit: null,
+          units: 0,
+        },
+      ],
+      [
+        'liao',
+        {
+          id: horse.id(),
+          kind: 'unit',
+          x: 4,
+          y: 4,
+          city: null,
+          unit: 'Horse',
+          units: 2,
+        },
+      ],
+    ]);
+    expect(captives).to.deep.equal([]);
+    expect(
+      others.map(({ officer, lord, post, canAsk }) => [
+        officer,
+        lord,
+        post,
+        canAsk,
+      ])
+    ).to.deep.equal([['fei', 'Shu', null, true]]);
+    expect(officerReport(officers, cao, () => false).others).to.deep.equal([]);
+  });
+
+  it('should say everywhere an officer could be sent, and who is there', async (): Promise<void> => {
+    const { game, officers, cao, city, unit } = await setUp(),
+      xu = city(cao, 'Xu', 1, 1),
+      ye = city(cao, 'Ye', 5, 5),
+      foot = unit(cao, Foot, 1, 1),
+      horse = unit(cao, Horse, 3, 3);
+
+    unit(cao, Settlers, 1, 1);
+
+    const xun = officers.add(person('xun'), cao),
+      liao = officers.add(person('liao'), cao);
+
+    officers.post(xun, xu);
+
+    expect(
+      reportedPostsFor(officers, liao).map(({ id, inCharge }) => [id, inCharge])
+    ).to.deep.equal([
+      [xu.id(), 'xun'],
+      [ye.id(), null],
+      [foot.id(), null],
+    ]);
+
+    // In the field, only those with them.
+    liao.setPost(horse);
+    expect(reportedPostsFor(officers, liao)).to.deep.equal([]);
+    expect(postsFor(officers, officers.registry().named('xun')!)).to.deep.equal(
+      [foot.id()]
+    );
+
+    officers.capture(liao, new Player(game.rules));
+    expect(reportedPostsFor(officers, liao)).to.deep.equal([]);
+  });
+
+  it('should tell of a unit that has gained a commander, or lost one', async (): Promise<void> => {
+    const { game, officers, cao, liu, city, unit } = await setUp(),
+      armies: string[] = [],
+      cities: string[] = [];
+
+    game.engine.on('officer:army', (army: Unit) => armies.push(army.id()));
+    game.engine.on('officer:city', (of: City) => cities.push(of.id()));
+
+    const xu = city(cao, 'Xu', 1, 1);
+
+    const foot = unit(cao, Foot, 1, 1),
+      horse = unit(cao, Horse, 1, 1),
+      liao = officers.add(person('liao'), cao);
+
+    officers.post(liao, foot);
+    expect(armies.splice(0)).to.deep.equal([foot.id()]);
+    expect(officers.leaderOf(horse)).to.equal(liao.id());
+
+    officers.post(liao, horse);
+    expect(armies.splice(0)).to.deep.equal([foot.id(), horse.id()]);
+
+    officers.post(liao, xu);
+    expect(armies.splice(0)).to.deep.equal([horse.id()]);
+    expect(officers.leaderOf(horse)).to.equal(null);
+    expect(cities.splice(0)).to.deep.equal([xu.id()]);
+
+    officers.capture(liao, liu);
+    expect(armies).to.deep.equal([]);
+    expect(cities).to.deep.equal([xu.id()]);
   });
 });

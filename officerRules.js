@@ -4,6 +4,8 @@ exports.officerRules = exports.officerRuleIds = exports.COMMANDER = exports.GOVE
 const Captured_1 = require("@civ-clone/core-city/Rules/Captured");
 const Destroyed_1 = require("@civ-clone/core-city/Rules/Destroyed");
 const Transferred_1 = require("@civ-clone/core-city/Rules/Transferred");
+const Action_1 = require("@civ-clone/core-player/Rules/Action");
+const PlayerActions_1 = require("./PlayerActions");
 const CityAttackers_1 = require("./CityAttackers");
 const Criterion_1 = require("@civ-clone/core-rule/Criterion");
 const Defeated_1 = require("@civ-clone/core-player/Rules/Defeated");
@@ -23,6 +25,7 @@ exports.GOVERNOR = 'Governor';
 exports.COMMANDER = 'Commander';
 /** The ids of the rules `officerRules` makes. */
 const officerRuleIds = (id) => ({
+    actions: `${id}:player/action/officers`,
     armyLost: `${id}:unit/destroyed/officer`,
     armyTurned: `${id}:unit/transferred/officer`,
     captive: `${id}:officer/loyalty/captive`,
@@ -146,6 +149,25 @@ const officerRules = (game, officers, id) => {
                 .entries()
                 .filter((officer) => officer.claimedBy() === player)
                 .forEach((officer) => officer.setClaimedBy(null));
+        })),
+        // What a person may do: a computer player's are seen to as its turn starts.
+        new Action_1.default(ids.actions, new Criterion_1.default((player) => (automatic === null || automatic === void 0 ? void 0 : automatic(player)) !== true), new Effect_1.default((player) => {
+            const registry = officers.registry();
+            return [
+                ...(registry
+                    .getByPlayer(player)
+                    .some((officer) => officer.captor() === null)
+                    ? [new PlayerActions_1.PostOfficer(player)]
+                    : []),
+                ...(registry
+                    .entries()
+                    .some((officer) => officers.canPersuade(officer, player))
+                    ? [new PlayerActions_1.PersuadeOfficer(player)]
+                    : []),
+                ...(registry.getByCaptor(player).length > 0
+                    ? [new PlayerActions_1.ReleaseOfficer(player)]
+                    : []),
+            ];
         })),
         loyalty('posted'),
         loyalty('idle'),

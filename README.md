@@ -74,8 +74,20 @@ commander to hand goes too (`setOut`), or one is called back from another garris
 
 ## For a UI
 
+- **What a person may do** is three player actions, `PostOfficer`, `PersuadeOfficer` and `ReleaseOfficer`, offered while
+  there is anyone to do it to. Each is one action for all of them: whom it is about is for whoever takes it, with
+  `post`, `persuade` and `release`. Nor do `post` and `release` ask who is giving the order: whoever takes it checks that
+  the officer is that player's, or held by them.
+- **What they are told** is `officerReport(officers, player)`: their own officers, those they hold, and who else would
+  listen, with the price and the chance. `reportedPostsFor` says every city and army worth one
+  (`leads`) that one could be sent to. Both are plain data.
+- **Who leads a unit** is `leaderOf(unit)`, and `commandOver(unit)` what it has from them.
+
 The engine emits `officer:posted`, `relieved`, `captured`, `escaped`, `killed`, `released`, `turned` and `lordless`, each
-with the officer and who else it concerns. `officers` is the game's extension that holds them; `officer()` gives the id to look a name up by.
+with the officer and who else it concerns. `officer:army` is a unit that has gained a commander or lost one, and
+`officer:city` a city whose governor has changed, each sent alone. Either may come twice for one change, so go by how things
+stand then. Neither is sent as a commander moves, though those beside them are led from wherever they are.
+`officers` is the game's extension that holds them; `officer()` gives the id to look a name up by.
 
 ## Building and testing
 

@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.officerRules = exports.officerRuleIds = exports.Officers = exports.NUMBERS = exports.LoyaltyChange = exports.officers = exports.OfficerRegistry = exports.Officer = void 0;
+exports.reportedPostsFor = exports.postsFor = exports.officerReport = exports.ReleaseOfficer = exports.PostOfficer = exports.PersuadeOfficer = exports.officerRules = exports.officerRuleIds = exports.Officers = exports.NUMBERS = exports.LoyaltyChange = exports.officers = exports.OfficerRegistry = exports.Officer = void 0;
 var Officer_1 = require("./Officer");
 Object.defineProperty(exports, "Officer", { enumerable: true, get: function () { return Officer_1.Officer; } });
 Object.defineProperty(exports, "OfficerRegistry", { enumerable: true, get: function () { return Officer_1.OfficerRegistry; } });
@@ -13,4 +13,12 @@ Object.defineProperty(exports, "Officers", { enumerable: true, get: function () 
 var officerRules_1 = require("./officerRules");
 Object.defineProperty(exports, "officerRuleIds", { enumerable: true, get: function () { return officerRules_1.officerRuleIds; } });
 Object.defineProperty(exports, "officerRules", { enumerable: true, get: function () { return officerRules_1.officerRules; } });
+var PlayerActions_1 = require("./PlayerActions");
+Object.defineProperty(exports, "PersuadeOfficer", { enumerable: true, get: function () { return PlayerActions_1.PersuadeOfficer; } });
+Object.defineProperty(exports, "PostOfficer", { enumerable: true, get: function () { return PlayerActions_1.PostOfficer; } });
+Object.defineProperty(exports, "ReleaseOfficer", { enumerable: true, get: function () { return PlayerActions_1.ReleaseOfficer; } });
+var report_1 = require("./report");
+Object.defineProperty(exports, "officerReport", { enumerable: true, get: function () { return report_1.officerReport; } });
+Object.defineProperty(exports, "postsFor", { enumerable: true, get: function () { return report_1.postsFor; } });
+Object.defineProperty(exports, "reportedPostsFor", { enumerable: true, get: function () { return report_1.reportedPostsFor; } });
 //# sourceMappingURL=index.js.map
