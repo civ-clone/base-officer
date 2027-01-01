@@ -7,6 +7,7 @@ export declare const GOVERNOR = 'Governor';
 export declare const COMMANDER = 'Commander';
 /** The ids of the rules `officerRules` makes. */
 export declare const officerRuleIds: (id: string) => {
+  actions: string;
   armyLost: string;
   armyTurned: string;
   captive: string;

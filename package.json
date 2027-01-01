@@ -1,6 +1,6 @@
 {
   "name": "@civ-clone/base-officer",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Officers for civ-clone: named people who command armies and govern cities, who can be captured and persuaded to change sides, and whose loyalty rises and falls. Rules to register for a game that wants them: importing it registers nothing.",
   "main": "index.js",
   "types": "index.d.ts",

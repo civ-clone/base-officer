@@ -74,8 +74,16 @@ commander to hand goes too (`setOut`), or one is called back from another garris
 
 ## For a UI
 
+- **What a person may do** is three player actions, `PostOfficer`, `PersuadeOfficer` and `ReleaseOfficer`, offered while
+  there is anyone to do it to. Each is one action for all of them: whom it is about is for whoever takes it, with
+  `post`, `persuade` and `release`.
+- **What they are told** is `officerReport(officers, player)`: their own officers, those they hold, and who else would
+  listen, with the price and the chance. `reportedPostsFor` says everywhere one could be sent. Both are plain data.
+- **Who leads a unit** is `leaderOf(unit)`, and `commandOver(unit)` what it has from them.
+
 The engine emits `officer:posted`, `relieved`, `captured`, `escaped`, `killed`, `released`, `turned` and `lordless`, each
-with the officer and who else it concerns. `officers` is the game's extension that holds them; `officer()` gives the id to look a name up by.
+with the officer and who else it concerns, and `officer:army` with a unit that has gained a commander or lost one.
+`officers` is the game's extension that holds them; `officer()` gives the id to look a name up by.
 
 ## Building and testing
 

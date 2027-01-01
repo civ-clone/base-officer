@@ -74,7 +74,8 @@ export type OfficerOptions = {
  *
  * What happens is told on the game's engine, for a UI: `officer:posted`, `officer:captured`, `officer:escaped`,
  *  `officer:killed`, `officer:relieved` (left with no post), `officer:released`, `officer:turned` and
- *  `officer:lordless`, each with the officer first.
+ *  `officer:lordless`, each with the officer first. And `officer:army`, with a unit that has a commander it hadn't, or has
+ *  lost one.
  */
 export declare class Officers {
   readonly numbers: OfficerNumbers;
@@ -95,6 +96,12 @@ export declare class Officers {
   canPost(officer: Officer, post: Post | null): boolean;
   /** Puts `officer` in charge of `post`, in place of whoever was, who is left with none. Whether it was allowed. */
   post(officer: Officer, post: Post | null): boolean;
+  /** Whether `unit` is one worth an officer: one that can attack, or what the game's `leads` says. */
+  canLead(unit: Unit): boolean;
+  /** `player`'s cities, for a report. */
+  citiesOf(player: Player): City[];
+  cityAt(tile: Tile): City | null;
+  unitsAt(tile: Tile, player: Player): Unit[];
   /** Who is in charge of `post`. */
   inCharge(post: Post): Officer | null;
   /**
@@ -102,6 +109,8 @@ export declare class Officers {
    *  tile or beside it, and never the sum of several. One aboard a ship is no help ashore.
    */
   commandOver(unit: Unit): number;
+  /** Whose command that is: the best of its side's officers with their army on its tile or beside it. */
+  leaderOf(unit: Unit): Officer | null;
   /** What `city`'s governor adds to its output, as a share of it. */
   governanceOver(city: City): number;
   /**
@@ -123,6 +132,8 @@ export declare class Officers {
    *  officer who isn't too loyal to listen. Once a turn each, and not someone else's captive.
    */
   canPersuade(officer: Officer, by: Player): boolean;
+  /** Whether someone nobody holds would hear a rival of their lord's out: they serve nobody, or aren't too loyal to. */
+  listens(officer: Officer): boolean;
   /**
    * The chance that `officer` would join `by`: the less loyal the likelier, a captive likelier still, and the more so
    *  the more guile the best of `by`'s officers has than they do.
@@ -160,12 +171,14 @@ export declare class Officers {
   setOut(unit: Unit, from: Tile): void;
   private _court;
   private _isFree;
+  private _put;
+  private _side;
+  private _ledAnew;
   private _unpost;
   private _sizeOf;
   private _serves;
   private _ownCityAt;
   private _armyOf;
-  private _canLead;
   private _cityGoes;
   private _keepPost;
   private _tell;

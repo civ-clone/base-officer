@@ -111,7 +111,8 @@ const isUnit = (post: Post): post is Unit => post instanceof Unit;
  *
  * What happens is told on the game's engine, for a UI: `officer:posted`, `officer:captured`, `officer:escaped`,
  *  `officer:killed`, `officer:relieved` (left with no post), `officer:released`, `officer:turned` and
- *  `officer:lordless`, each with the officer first.
+ *  `officer:lordless`, each with the officer first. And `officer:army`, with a unit that has a commander it hadn't, or has
+ *  lost one.
  */
 export class Officers {
   readonly numbers: OfficerNumbers;
@@ -196,8 +197,8 @@ export class Officers {
         this._unpost(before);
         this._tell('relieved', before);
       } else {
-        officer.setPost(null);
-        before.setPost(theirs);
+        this._put(officer, null);
+        this._put(before, theirs);
         this._tell('posted', before);
       }
     }
@@ -205,12 +206,34 @@ export class Officers {
     if (post === null) {
       this._unpost(officer);
     } else {
-      officer.setPost(post);
+      this._put(officer, post);
     }
 
     this._tell(post === null ? 'relieved' : 'posted', officer);
 
     return true;
+  }
+
+  /** Whether `unit` is one worth an officer: one that can attack, or what the game's `leads` says. */
+  canLead(unit: Unit): boolean {
+    return this.options.leads?.(unit) ?? unit.attack().value() > 0;
+  }
+
+  /** `player`'s cities, for a report. */
+  citiesOf(player: Player): City[] {
+    return this._game.cities
+      .getByPlayer(player)
+      .filter((city: City): boolean => !city.destroyed());
+  }
+
+  cityAt(tile: Tile): City | null {
+    return this._game.cities.getByTile(tile);
+  }
+
+  unitsAt(tile: Tile, player: Player): Unit[] {
+    return this._game.units
+      .getByTile(tile)
+      .filter((unit: Unit): boolean => unit.player() === player);
   }
 
   /** Who is in charge of `post`. */
@@ -225,18 +248,24 @@ export class Officers {
    *  tile or beside it, and never the sum of several. One aboard a ship is no help ashore.
    */
   commandOver(unit: Unit): number {
+    return (this.leaderOf(unit)?.command() ?? 0) * this.numbers.commandEach;
+  }
+
+  /** Whose command that is: the best of its side's officers with their army on its tile or beside it. */
+  leaderOf(unit: Unit): Officer | null {
     return this.registry()
       .getByPlayer(unit.player())
-      .reduce((most: number, officer: Officer): number => {
+      .reduce((best: Officer | null, officer: Officer): Officer | null => {
         const tile = officer.unit()?.tile();
 
         return tile !== undefined &&
           (tile === unit.tile() ||
             (tile.isLand() === unit.tile().isLand() &&
-              tile.isNeighbourOf(unit.tile())))
-          ? Math.max(most, officer.command() * this.numbers.commandEach)
-          : most;
-      }, 0);
+              tile.isNeighbourOf(unit.tile()))) &&
+          officer.command() > (best?.command() ?? 0)
+          ? officer
+          : best;
+      }, null);
   }
 
   /** What `city`'s governor adds to its output, as a share of it. */
@@ -271,14 +300,14 @@ export class Officers {
 
   /** Their lord is beaten: they serve nobody, and are held by whoever beat them, if anyone did. */
   loseLord(officer: Officer, by: Player | null): void {
-    officer.setPost(null);
-    officer.setSide(null, officer.captor() ?? by);
+    this._put(officer, null);
+    this._side(officer, null, officer.captor() ?? by);
     officer.settle(0);
     this._tell('lordless', officer, officer.captor());
   }
 
   capture(officer: Officer, by: Player): void {
-    officer.setSide(officer.player(), by);
+    this._side(officer, officer.player(), by);
     this._tell('captured', officer, by);
   }
 
@@ -288,7 +317,7 @@ export class Officers {
   }
 
   kill(officer: Officer, by: Player | null = null): void {
-    officer.setPost(null);
+    this._put(officer, null);
     this.registry().unregister(officer);
     this._tell('killed', officer, by);
   }
@@ -301,7 +330,7 @@ export class Officers {
       return;
     }
 
-    officer.setSide(officer.player());
+    this._side(officer, officer.player());
     officer.setLeftPost(this._game.turn.value());
     officer.setLoyalty(officer.loyalty() + this.numbers.released);
     this._tell('released', officer, captor);
@@ -341,10 +370,15 @@ export class Officers {
       this.registry().includes(officer) &&
       officer.player() !== by &&
       (officer.captor() === null
-        ? officer.player() === null || officer.loyalty() < this.numbers.deaf
+        ? this.listens(officer)
         : officer.captor() === by) &&
       officer.askedBy(by) !== this._game.turn.value()
     );
+  }
+
+  /** Whether someone nobody holds would hear a rival of their lord's out: they serve nobody, or aren't too loyal to. */
+  listens(officer: Officer): boolean {
+    return officer.player() === null || officer.loyalty() < this.numbers.deaf;
   }
 
   /**
@@ -427,7 +461,7 @@ export class Officers {
 
     // Theirs first, and with no post, so nothing that follows takes them for someone who has lost it.
     this._unpost(officer);
-    officer.setSide(to);
+    this._side(officer, to);
     officer.settle(this.numbers.turned);
 
     if (unit !== null && army.length > 0) {
@@ -504,7 +538,7 @@ export class Officers {
         .filter(
           (unit: Unit): boolean =>
             unit.player() === player &&
-            this._canLead(unit) &&
+            this.canLead(unit) &&
             this.inCharge(unit) === null
         )
         .map((unit): [Unit, number] => [
@@ -540,7 +574,7 @@ export class Officers {
       !this._ownCityAt(from, player) ||
       !unit.tile().isLand() ||
       this._game.cities.getByTile(unit.tile()) !== null ||
-      !this._canLead(unit) ||
+      !this.canLead(unit) ||
       unit.attack().value() <= unit.defence().value() ||
       // One who stays in the city it has left is no leader of it.
       this.registry()
@@ -574,7 +608,7 @@ export class Officers {
       });
 
     if (ready !== undefined) {
-      ready.setPost(unit);
+      this._put(ready, unit);
       this._tell('posted', ready);
 
       return;
@@ -628,8 +662,37 @@ export class Officers {
     return officer.leftPost() !== this._game.turn.value();
   }
 
+  // Every change of post goes by here, so that a unit's player can be shown who has come to lead it, or no longer does.
+  private _put(officer: Officer, post: Post | null): void {
+    const before = officer.unit();
+
+    officer.setPost(post);
+    this._ledAnew(before, officer.unit());
+  }
+
+  private _side(
+    officer: Officer,
+    player: Player | null,
+    captor: Player | null = null
+  ): void {
+    const before = officer.unit();
+
+    officer.setSide(player, captor);
+    this._ledAnew(before, officer.unit());
+  }
+
+  private _ledAnew(before: Unit | null, now: Unit | null): void {
+    if (before !== now) {
+      [before, now].forEach((unit): void => {
+        if (unit !== null) {
+          this._game.engine.emit('officer:army', unit);
+        }
+      });
+    }
+  }
+
   private _unpost(officer: Officer): void {
-    officer.setPost(null);
+    this._put(officer, null);
     officer.setLeftPost(this._game.turn.value());
   }
 
@@ -662,10 +725,6 @@ export class Officers {
           .filter((other: Unit): boolean => other.player() === unit.player());
   }
 
-  private _canLead(unit: Unit): boolean {
-    return this.options.leads?.(unit) ?? unit.attack().value() > 0;
-  }
-
   private _cityGoes(city: City, to: Player): boolean {
     return (
       !city.destroyed() &&
@@ -680,7 +739,7 @@ export class Officers {
   // Back in charge of what came with them, if it did.
   private _keepPost(officer: Officer, post: Post): void {
     if (post.player() === officer.player() && !post.destroyed()) {
-      officer.setPost(post);
+      this._put(officer, post);
     }
   }
 
